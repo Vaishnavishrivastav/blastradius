@@ -1,0 +1,18 @@
+{
+  "name": "blastradius",
+  "version": "1.0.0",
+  "description": "BlastRadius — Organizational Release & Decision Confidence Engine for Atlassian Forge, Teamwork Graph, Rovo, and MCP",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build:ui": "npm --prefix static/blastradius-ui run build",
+    "install:ui": "npm --prefix static/blastradius-ui install",
+    "validate:manifest": "node scripts/validate-manifest.js"
+  },
+  "dependencies": {
+    "@forge/api": "^6.1.0",
+    "@forge/kvs": "^1.0.2",
+    "@forge/resolver": "^1.6.11"
+  },
+  "devDependencies": {}
+}

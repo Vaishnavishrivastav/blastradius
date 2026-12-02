@@ -1,0 +1,6 @@
+node_modules/
+static/blastradius-ui/node_modules/
+static/blastradius-ui/dist/
+.env
+.DS_Store
+*.log

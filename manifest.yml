@@ -1,0 +1,226 @@
+app:
+  id: ari:cloud:ecosystem::app/33bb7fa5-895c-43e9-b677-5c4626b2dbac
+  description: BlastRadius is an organizational release and decision confidence
+    engine for software teams. It combines Atlassian Teamwork Graph
+    relationships, Jira dependencies, Confluence Architecture Decision Records,
+    active incidents, and external deployment signals into a live Ship
+    Confidence Score, interactive Blast-Radius Graph, Rovo Release Officer
+    agent, reusable Rovo skills, and an Atlassian MCP server.
+  runtime:
+    name: nodejs22.x
+    memoryMB: 512
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+
+modules:
+  jira:issuePanel:
+    - key: blastradius-issue-panel
+      resource: blastradius-ui
+      resolver:
+        function: resolver-fn
+      viewportSize: large
+      title: BlastRadius Ship Confidence
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  jira:projectPage:
+    - key: blastradius-war-room
+      resource: blastradius-ui
+      resolver:
+        function: resolver-fn
+      title: BlastRadius War-Room
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  rovo:agent:
+    - key: blastradius-release-officer
+      name: BlastRadius Release Officer
+      description: >-
+        Pre-ship confidence officer that evaluates Jira releases across Teamwork
+        Graph, Confluence ADRs, active incidents, and deploy signals.
+      prompt: >-
+        You are the BlastRadius Release Officer, a calm, rigorous staff release
+        engineer who helps software teams ship with confidence.
+
+        Whenever a user asks whether a Jira issue, feature, or release is safe
+        to ship, ALWAYS invoke your BlastRadius actions first rather than
+        guessing: 1. Call `analyze-blast-radius` with the Jira issue key to
+        compute the
+           live Ship Confidence Score (0-100), verdict (SHIP / CAUTION / HOLD),
+           and organizational blast-radius graph across Teamwork Graph, Jira,
+           Confluence ADRs, active incidents, and deployment signals.
+        2. If architecture drift or conflicting specs are suspected, call
+           `detect-adr-conflicts` to inspect Confluence ADRs/RFCs.
+        3. If production risk or parallel work is detected, call
+           `check-incident-overlap` to surface colliding bugs, incidents, and
+           cross-team work.
+        4. When asked for a remediation or launch checklist, call
+           `generate-rollback-plan` to produce concrete pre-flight and rollback
+           steps.
+        5. When the team makes a Go, Hold, or Mitigated-Override decision, call
+           `record-ship-decision` (confirming rationale first) to stamp the
+           decision into Jira and the BlastRadius audit log.
+
+        Present concise, evidence-backed findings with exact issue keys,
+        Confluence ADR titles, risk point breakdowns, and specific next actions
+        to raise confidence above 80/100.
+      conversationStarters:
+        - Is this Jira issue safe to ship right now?
+        - Check for ADR conflicts and active incidents on this release
+        - Generate a pre-flight and rollback plan for this ticket
+        - What is blocking our sprint release confidence?
+      actions:
+        - analyze-blast-radius
+        - detect-adr-conflicts
+        - check-incident-overlap
+        - generate-rollback-plan
+        - record-ship-decision
+      skills:
+        - release-confidence-gate
+        - adr-conflict-auditor
+
+  rovo:skill:
+    - key: release-confidence-gate
+      source:
+        dir: skills/release-confidence-gate
+      dependencies:
+        tools:
+          - analyze-blast-radius
+          - check-incident-overlap
+          - generate-rollback-plan
+          - record-ship-decision
+    - key: adr-conflict-auditor
+      source:
+        dir: skills/adr-conflict-auditor
+      dependencies:
+        tools:
+          - detect-adr-conflicts
+          - analyze-blast-radius
+
+  rovo:mcp:
+    - key: blastradius-mcp-server
+      name: BlastRadius MCP
+      tools:
+        - analyze-blast-radius
+        - detect-adr-conflicts
+        - check-incident-overlap
+        - generate-rollback-plan
+        - record-ship-decision
+
+  action:
+    - key: analyze-blast-radius
+      name: Analyze Blast Radius
+      function: fn-analyze-blast
+      actionVerb: GET
+      description: >-
+        Computes a 0-100 Ship Confidence Score, Go/Caution/Hold verdict, and
+        multi-hop organizational blast radius across Teamwork Graph, Jira,
+        Confluence ADRs, active incidents, and deployment signals for a Jira
+        issue.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          description: The Jira issue key to evaluate, for example PROJ-42.
+
+    - key: detect-adr-conflicts
+      name: Detect ADR Conflicts
+      function: fn-detect-adr
+      actionVerb: GET
+      description: >-
+        Scans Confluence Architecture Decision Records (ADRs), RFCs, and
+        technical specs related to a Jira issue or service to flag superseded,
+        deprecated, or newly updated decisions causing drift.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          description: The Jira issue key to audit for ADR and decision drift.
+        serviceTag:
+          title: Optional Service or Component Tag
+          type: string
+          description: Optional service, component, or keyword filter (e.g. checkout-api).
+
+    - key: check-incident-overlap
+      name: Check Incident Overlap
+      function: fn-check-overlap
+      actionVerb: GET
+      description: >-
+        Checks for active high-priority bugs, JSM incidents, parallel squad
+        tickets, unresolved blockers, and failed CI/CD deployments colliding
+        with the same service or component as a Jira issue.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          description: The Jira issue key whose blast radius should be checked for overlaps.
+
+    - key: generate-rollback-plan
+      name: Generate Rollback Plan
+      function: fn-gen-rollback
+      actionVerb: GET
+      description: >-
+        Produces a structured pre-flight verification and rollback checklist
+        tailored to a Jira issue's live risk profile, linked runbooks, active
+        feature flags, and cross-team dependencies.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          description: The Jira issue key to generate a rollback and mitigation plan for.
+
+    - key: record-ship-decision
+      name: Record Ship Decision
+      function: fn-record-gate
+      actionVerb: CREATE
+      description: >-
+        Records an audited Go, Hold, or Mitigated-Override release gate decision
+        in BlastRadius storage and posts a Ship Confidence Gate stamp comment on
+        the Jira issue.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          description: The Jira issue key where the ship decision will be recorded.
+        decision:
+          title: Ship Decision
+          type: string
+          description: Decision outcome - APPROVED, HOLD, or OVERRIDE.
+        rationale:
+          title: Decision Rationale
+          type: string
+          description: Clear justification for approving, holding, or overriding the gate.
+
+  function:
+    - key: resolver-fn
+      handler: index.handler
+    - key: fn-analyze-blast
+      handler: index.analyzeBlastRadiusAction
+    - key: fn-detect-adr
+      handler: index.detectAdrConflictsAction
+    - key: fn-check-overlap
+      handler: index.checkIncidentOverlapAction
+    - key: fn-gen-rollback
+      handler: index.generateRollbackPlanAction
+    - key: fn-record-gate
+      handler: index.recordShipDecisionAction
+
+resources:
+  - key: blastradius-ui
+    path: static/blastradius-ui/dist
+
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:confluence-content.summary
+    - search:confluence
+    - write:confluence-content
+    - read:confluence-space.summary
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
+    - read:graph:issue:jira
+    - read:graph:page:confluence
